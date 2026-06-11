@@ -25,10 +25,10 @@ behind institute login / SSO** — see the `auth` argument of `run_zenniva_app()
 
 ```r
 # install.packages("pak")
-pak::pkg_install("NIVANorge/zenniva-pkg")
+pak::pkg_install("NIVANorge/zenniva")
 
 # or with remotes:
-# remotes::install_github("NIVANorge/zenniva-pkg")
+# remotes::install_github("NIVANorge/zenniva")
 ```
 
 Both resolve the `Remotes:` entries in `DESCRIPTION` (zen4R and bslib come from
@@ -36,8 +36,8 @@ their GitHub development versions).
 
 This repository contains only the R package. The Docker image, Kubernetes
 manifests and CI for NIVA's deployed instance live in the private
-[NIVANorge/zenniva](https://github.com/NIVANorge/zenniva) repository, which
-installs this package from here.
+[NIVANorge/zenniva-app](https://github.com/NIVANorge/zenniva-app)
+repository, which installs this package from here.
 
 ## Usage
 
