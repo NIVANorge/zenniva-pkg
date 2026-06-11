@@ -1,0 +1,37 @@
+Package: zenniva
+Type: Package
+Title: Friendly Zenodo Upload Module for NIVA
+Version: 0.0.0.9000
+Authors@R:
+    person("Viviane", "Girardin", , "viviane.girardin@niva.no", role = c("aut", "cre"))
+Description: A reusable Shiny module and standalone application for uploading
+    datasets to Zenodo through a single institutional account. Provides
+    zenodoUI() / zenodoServer() (consumed by other Shiny apps such as
+    stop-q-data) and run_zenniva_app() (a self-service institute app). The
+    token lives only on the server; authorship is preserved separately from
+    ownership so the institute account owns the deposit while researchers are
+    credited as creators.
+License: MIT + file LICENSE
+URL: https://github.com/NIVANorge/zenniva-pkg
+BugReports: https://github.com/NIVANorge/zenniva-pkg/issues
+Encoding: UTF-8
+LazyData: true
+Roxygen: list(markdown = TRUE)
+RoxygenNote: 7.3.2
+Imports:
+    shiny,
+    bslib,
+    shinyWidgets,
+    zen4R,
+    httr,
+    jsonlite,
+    markdown,
+    blastula,
+    callr,
+    utils
+Remotes:
+    eblondel/zen4R,
+    rstudio/bslib
+Suggests:
+    testthat (>= 3.0.0)
+Config/testthat/edition: 3
