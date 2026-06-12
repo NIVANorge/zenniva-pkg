@@ -60,51 +60,125 @@ zenodoUI <- function(id,
       uiOutput(ns("environmentWarning"))
     ),
 
-    # ===== Import from JSON (pre-fill the form) =====
-    # Sits above the fields so a previously exported form can be loaded first;
-    # it only pre-fills the metadata fields below. The data-file upload further
-    # down is solely for the file(s) published to Zenodo.
-    div(
-      style = "margin-bottom: 20px; padding: 15px; background-color: #f8f9fa; border: 1px solid #dee2e6; border-radius: 6px;",
-      tags$h5(
-        style = "margin-top: 0; margin-bottom: 10px; color: #198754; border-bottom: 2px solid #198754; padding-bottom: 5px;",
-        icon("file-import"), " Import from JSON"
-      ),
-      tags$p(
-        style = "color: #6c757d; font-size: 0.9em; margin-bottom: 10px;",
-        "Optional: load a previously exported form file to pre-fill all the metadata fields below. ",
-        "You can review and edit them afterwards. This does not upload anything to Zenodo."
-      ),
-      fileInput(
-        ns("importData"),
-        NULL,
-        accept = ".json",
-        buttonLabel = "Choose file",
-        placeholder = "No file selected",
-        width = "300px"
-      )
-    ),
+    # ===== Top two-column row: Import + Communities (left) | Update (right) =====
+    # Same 8/4 split as the form/README columns below, so the Update box lines
+    # up with the README preview column.
+    bslib::layout_columns(
+      col_widths = c(8, 4),
 
-    # ===== Communities (placed right after Import; always includes NIVA) =====
-    div(
-      style = "margin-bottom: 20px; padding: 15px; background-color: #f8f9fa; border: 1px solid #dee2e6; border-radius: 6px;",
-      tags$h5(
-        style = "margin-top: 0; margin-bottom: 10px; color: #0d6efd; border-bottom: 2px solid #0d6efd; padding-bottom: 5px;",
-        icon("users"), " Zenodo Communities"
+      # ---------- LEFT: Import from JSON + Communities ----------
+      div(
+        # Import from JSON (pre-fill the form). Sits above the fields so a
+        # previously exported form can be loaded first; it only pre-fills the
+        # metadata fields below. The data-file upload further down is solely
+        # for the file(s) published to Zenodo.
+        div(
+          style = "margin-bottom: 20px; padding: 15px; background-color: #f8f9fa; border: 1px solid #dee2e6; border-radius: 6px;",
+          tags$h5(
+            style = "margin-top: 0; margin-bottom: 10px; color: #198754; border-bottom: 2px solid #198754; padding-bottom: 5px;",
+            icon("file-import"), " Import from JSON"
+          ),
+          tags$p(
+            style = "color: #6c757d; font-size: 0.9em; margin-bottom: 10px;",
+            "Optional: load a previously exported form file to pre-fill all the metadata fields below. ",
+            "You can review and edit them afterwards. This does not upload anything to Zenodo."
+          ),
+          fileInput(
+            ns("importData"),
+            NULL,
+            accept = ".json",
+            buttonLabel = "Choose file",
+            placeholder = "No file selected",
+            width = "300px"
+          )
+        ),
+
+        # Communities (placed right after Import; always includes NIVA)
+        div(
+          style = "margin-bottom: 20px; padding: 15px; background-color: #f8f9fa; border: 1px solid #dee2e6; border-radius: 6px;",
+          tags$h5(
+            style = "margin-top: 0; margin-bottom: 10px; color: #0d6efd; border-bottom: 2px solid #0d6efd; padding-bottom: 5px;",
+            icon("users"), " Zenodo Communities"
+          ),
+          selectizeInput(
+            ns("zenCommunities"),
+            "Communities*",
+            choices = default_communities,
+            selected = default_communities,
+            multiple = TRUE,
+            options = list(placeholder = "Select or type community IDs", create = TRUE, persist = FALSE)
+          ),
+          tags$small(
+            style = "color: #6c757d; display: block; margin-top: -10px;",
+            icon("info-circle"),
+            " Your dataset is always submitted to the ", tags$strong("NIVA"),
+            " community. Add others (e.g. PARC, STOP) if relevant — type to add custom IDs."
+          )
+        )
       ),
-      selectizeInput(
-        ns("zenCommunities"),
-        "Communities*",
-        choices = default_communities,
-        selected = default_communities,
-        multiple = TRUE,
-        options = list(placeholder = "Select or type community IDs", create = TRUE, persist = FALSE)
-      ),
-      tags$small(
-        style = "color: #6c757d; display: block; margin-top: -10px;",
-        icon("info-circle"),
-        " Your dataset is always submitted to the ", tags$strong("NIVA"),
-        " community. Add others (e.g. PARC, STOP) if relevant — type to add custom IDs."
+
+      # ---------- RIGHT: Update Existing Record ----------
+      div(
+        style = "margin-bottom: 20px; padding: 15px; background-color: #f8f9fa; border: 1px solid #dee2e6; border-radius: 6px;",
+        tags$h5(
+          style = "margin-top: 0; margin-bottom: 15px; color: #198754; border-bottom: 2px solid #198754; padding-bottom: 5px;",
+          icon("edit"), " Update Existing Record"
+        ),
+        tags$p(
+          style = "color: #6c757d; font-size: 0.9em; margin-bottom: 15px;",
+          "Use this section to update metadata or submit to additional communities for an already published record."
+        ),
+        div(
+          style = "display: flex; gap: 10px; align-items: flex-start; flex-wrap: wrap;",
+          textInput(
+            ns("updateRecordId"),
+            "Record ID*",
+            placeholder = "Enter Zenodo record ID (e.g., 502131)",
+            width = "300px"
+          ),
+          div(
+            style = "margin-top: 28px;",
+            actionButton(
+              ns("loadFromZenodo"),
+              "Load from Zenodo",
+              icon = icon("cloud-download-alt"),
+              class = "btn-primary btn-sm"
+            )
+          )
+        ),
+        tags$small(
+          style = "color: #6c757d; display: block; margin-top: 6px; margin-bottom: 15px;",
+          "The record ID can be found in the URL: zenodo.org/records/[ID]. Click 'Load from Zenodo' to populate form with record data."
+        ),
+        # Pick one or both actions for the update.
+        checkboxInput(
+          ns("updateMetadata"),
+          "Update (meta)data using current form values",
+          value = FALSE
+        ),
+        checkboxInput(
+          ns("updateSubmitCommunity"),
+          "Submit to community",
+          value = FALSE
+        ),
+        # Help text only when the community option is chosen.
+        conditionalPanel(
+          condition = sprintf("input['%s'] == true", ns("updateSubmitCommunity")),
+          tags$small(
+            style = "color: #6c757d; display: block; margin-top: -5px; margin-bottom: 15px;",
+            icon("info-circle"),
+            " Communities are managed in the ", tags$strong("Zenodo Communities"),
+            " field near the top of the form. Click ", tags$strong("Load from Zenodo"),
+            " first to see this record's current communities, then add any new ones",
+            " there — submitting sends the ones you add."
+          )
+        ),
+        div(
+          style = "margin-top: 15px;",
+          # Rendered server-side: hidden until a record is loaded (see
+          # output$updateActionUI in the server).
+          uiOutput(ns("updateActionUI"))
+        )
       )
     ),
 
@@ -274,70 +348,6 @@ zenodoUI <- function(id,
               size = 'md'
             )
           )
-        )
-      ),
-
-      # ===== Update Existing Record Section =====
-      div(
-        style = "margin-top: 30px; padding: 20px; background-color: #f8f9fa; border: 2px solid #dee2e6; border-radius: 6px;",
-        tags$h5(
-          style = "margin-top: 0; margin-bottom: 15px; color: #198754; border-bottom: 2px solid #198754; padding-bottom: 5px;",
-          icon("edit"), " Update Existing Record"
-        ),
-        tags$p(
-          style = "color: #6c757d; font-size: 0.9em; margin-bottom: 15px;",
-          "Use this section to update metadata or submit to additional communities for an already published record."
-        ),
-        div(
-          style = "display: flex; gap: 10px; align-items: flex-start;",
-          textInput(
-            ns("updateRecordId"),
-            "Record ID*",
-            placeholder = "Enter Zenodo record ID (e.g., 502131)",
-            width = "300px"
-          ),
-          div(
-            style = "margin-top: 28px;",
-            actionButton(
-              ns("loadFromZenodo"),
-              "Load from Zenodo",
-              icon = icon("cloud-download-alt"),
-              class = "btn-primary btn-sm"
-            )
-          )
-        ),
-        tags$small(
-          style = "color: #6c757d; display: block; margin-top: 6px; margin-bottom: 15px;",
-          "The record ID can be found in the URL: zenodo.org/records/[ID]. Click 'Load from Zenodo' to populate form with record data."
-        ),
-        # Pick one or both actions for the update.
-        checkboxInput(
-          ns("updateMetadata"),
-          "Update (meta)data using current form values",
-          value = FALSE
-        ),
-        checkboxInput(
-          ns("updateSubmitCommunity"),
-          "Submit to community",
-          value = FALSE
-        ),
-        # Help text only when the community option is chosen.
-        conditionalPanel(
-          condition = sprintf("input['%s'] == true", ns("updateSubmitCommunity")),
-          tags$small(
-            style = "color: #6c757d; display: block; margin-top: -5px; margin-bottom: 15px;",
-            icon("info-circle"),
-            " Communities are managed in the ", tags$strong("Zenodo Communities"),
-            " field near the top of the form. Click ", tags$strong("Load from Zenodo"),
-            " first to see this record's current communities, then add any new ones",
-            " there — submitting sends the ones you add."
-          )
-        ),
-        div(
-          style = "margin-top: 15px;",
-          # Rendered server-side: hidden until a record is loaded (see
-          # output$updateActionUI in the server).
-          uiOutput(ns("updateActionUI"))
         )
       ),
 
