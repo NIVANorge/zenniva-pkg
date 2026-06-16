@@ -102,7 +102,7 @@ zenodoUI <- function(id,
             bslib::tooltip(
               icon("info-circle", style = "color: #6c757d; font-size: 0.85em; cursor: help;"),
               "Your dataset is always submitted to the NIVA community. Add others",
-              " (e.g. PARC, STOP) if relevant — type to add custom IDs."
+              "if relevant"
             )
           ),
           selectizeInput(
@@ -232,7 +232,12 @@ zenodoUI <- function(id,
         # included in the details sent to the curator.
         tags$h5(
           style = "margin-top: 25px; margin-bottom: 15px; color: #0d6efd; border-bottom: 2px solid #0d6efd; padding-bottom: 5px;",
-          icon("envelope"), " 2. Contact Information for this upload"
+          icon("envelope"), " 2. Contact Information for this upload ",
+          bslib::tooltip(
+            icon("info-circle", style = "color: #6c757d; font-size: 0.85em; cursor: help;"),
+            "The name and email are included in the message to the curator,",
+            "so they can get back to you about this upload."
+          )
         ),
         textInput(ns("contactName"), "Name", placeholder = "e.g., Dr. Jane Smith or Data Curator"),
         textInput(ns("contactEmail"), "Email*", placeholder = "contact@example.com"),
