@@ -64,7 +64,7 @@ zenodoUI <- function(id,
     # Same 8/4 split as the form/README columns below, so the Update box lines
     # up with the README preview column.
     bslib::layout_columns(
-      col_widths = c(8, 4),
+      col_widths = c(4, 8),
 
       # ---------- LEFT: Import from JSON + Communities ----------
       div(
@@ -80,8 +80,8 @@ zenodoUI <- function(id,
           ),
           tags$p(
             style = "color: #6c757d; font-size: 0.9em; margin-bottom: 10px;",
-            "Optional: load a previously exported form file to pre-fill all the metadata fields below. ",
-            "You can review and edit them afterwards. This does not upload anything to Zenodo."
+            "Optional: pre-fill the form from a previously exported file. ",
+            "Nothing is uploaded to Zenodo."
           ),
           fileInput(
             ns("importData"),
@@ -98,7 +98,12 @@ zenodoUI <- function(id,
           style = "margin-bottom: 20px; padding: 15px; background-color: #f8f9fa; border: 1px solid #dee2e6; border-radius: 6px;",
           tags$h5(
             style = "margin-top: 0; margin-bottom: 10px; color: #0d6efd; border-bottom: 2px solid #0d6efd; padding-bottom: 5px;",
-            icon("users"), " Zenodo Communities"
+            icon("users"), " Zenodo Communities ",
+            bslib::tooltip(
+              icon("info-circle", style = "color: #6c757d; font-size: 0.85em; cursor: help;"),
+              "Your dataset is always submitted to the NIVA community. Add others",
+              " (e.g. PARC, STOP) if relevant — type to add custom IDs."
+            )
           ),
           selectizeInput(
             ns("zenCommunities"),
@@ -107,12 +112,6 @@ zenodoUI <- function(id,
             selected = default_communities,
             multiple = TRUE,
             options = list(placeholder = "Select or type community IDs", create = TRUE, persist = FALSE)
-          ),
-          tags$small(
-            style = "color: #6c757d; display: block; margin-top: -10px;",
-            icon("info-circle"),
-            " Your dataset is always submitted to the ", tags$strong("NIVA"),
-            " community. Add others (e.g. PARC, STOP) if relevant — type to add custom IDs."
           )
         )
       ),
@@ -137,18 +136,19 @@ zenodoUI <- function(id,
             width = "300px"
           ),
           div(
-            style = "margin-top: 28px;",
+            style = "margin-top: 28px; display: flex; align-items: center; gap: 8px;",
             actionButton(
               ns("loadFromZenodo"),
               "Load from Zenodo",
               icon = icon("cloud-download-alt"),
               class = "btn-primary btn-sm"
+            ),
+            bslib::tooltip(
+              icon("info-circle", style = "color: #6c757d; cursor: help;"),
+              "Find the record ID in the URL: zenodo.org/records/[ID].",
+              " 'Load from Zenodo' populates the form with that record's data."
             )
           )
-        ),
-        tags$small(
-          style = "color: #6c757d; display: block; margin-top: 6px; margin-bottom: 15px;",
-          "The record ID can be found in the URL: zenodo.org/records/[ID]. Click 'Load from Zenodo' to populate form with record data."
         ),
         # Pick one or both actions for the update.
         checkboxInput(
@@ -182,27 +182,29 @@ zenodoUI <- function(id,
       )
     ),
 
-            tags$h5(
-      style = "margin-top: 0; margin-bottom: 15px; color: #0d6efd; border-bottom: 2px solid #0d6efd; padding-bottom: 5px;"
-    ),
-
-        # ===== Input Mode (Upload vs Template) =====
-    radioButtons(
-      ns("inputMode"),
-      label = NULL,
-      choices = c("Upload file" = "upload", "Metadata only (README)" = "template"),
-      selected = "upload",
-      inline = TRUE
-    ),
-
-        tags$small(
-      style = "color: #6c757d; display: block; margin-top: -10px; margin-bottom: 15px;",
-      icon("info-circle"),
-      " README will be auto-generated and uploaded with your dataset in both modes."
+    # ===== Input Mode (Upload vs Template) =====
+    div(
+      style = "margin-bottom: 20px; padding: 15px; background-color: #f8f9fa; border: 1px solid #dee2e6; border-radius: 6px;",
+      tags$h5(
+        style = "margin-top: 0; margin-bottom: 10px; color: #0d6efd; border-bottom: 2px solid #0d6efd; padding-bottom: 5px;",
+        icon("list-check"), " What are you submitting?"
+      ),
+      radioButtons(
+        ns("inputMode"),
+        label = NULL,
+        choices = c("Upload file" = "upload", "Metadata only (README)" = "template"),
+        selected = "upload",
+        inline = TRUE
+      ),
+      tags$small(
+        style = "color: #6c757d; display: block; margin-top: -5px;",
+        icon("info-circle"),
+        " README will be auto-generated and uploaded with your dataset in both modes."
+      )
     ),
     # ===== Two-column layout: left (fields) | right (preview) =====
     bslib::layout_columns(
-      col_widths = c(8, 4),
+      col_widths = c(6, 6),
 
       # ---------- LEFT COLUMN: all form fields ----------
       div(
@@ -318,18 +320,18 @@ zenodoUI <- function(id,
           style = "margin-top: 20px; padding: 15px; background-color: #f8f9fa; border: 1px solid #dee2e6; border-radius: 6px;",
           tags$h6(
             style = "margin-top: 0; margin-bottom: 10px; color: #495057;",
-            icon("file-export"), " Save Form Data"
+            icon("file-export"), " Save Form Data ",
+            bslib::tooltip(
+              icon("info-circle", style = "color: #6c757d; font-size: 0.85em; cursor: help;"),
+              "Saves all form data to a JSON file you can re-import later",
+              " (see \"Import from JSON\" at the top)."
+            )
           ),
           downloadButton(
             ns("exportData"),
             "Export to JSON",
             class = "btn-primary",
             icon = icon("download")
-          ),
-          tags$small(
-            style = "color: #6c757d; display: block; margin-top: 5px;",
-            icon("info-circle"),
-            " Export saves all form data to a JSON file you can re-import later (see \"Import from JSON\" at the top)."
           )
         ),
 
