@@ -150,6 +150,9 @@ zenodoUI <- function(id,
             )
           )
         ),
+        # DOI of the record in focus: the loaded record, or — after reusing the
+        # metadata to create a new record — the newly minted DOI.
+        uiOutput(ns("recordDoiInfo")),
         # Pick one or both actions for the update.
         checkboxInput(
           ns("updateMetadata"),
@@ -363,7 +366,7 @@ zenodoUI <- function(id,
         div(
           style = "display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px;",
           radioButtons(ns("viewMode"), NULL, choices = c("Preview" = "rich", "Markdown Code" = "raw"), inline = TRUE),
-          actionButton(ns("copyReadme"), "Copy README", class = "btn-sm", icon = icon("copy"))
+          downloadButton(ns("downloadReadme"), "Download README", class = "btn-sm", icon = icon("download"))
         ),
 
         div(

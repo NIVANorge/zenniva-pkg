@@ -5,6 +5,11 @@
 # Falls back to "Anonymous" when no usable name is present.
 format_citation_authors <- function(authors) {
   names <- Filter(Negate(is.null), lapply(authors, function(auth) {
+    # Organizations are cited under their full name, not abbreviated to initials.
+    if (identical(auth[["type"]] %||% "personal", "organizational")) {
+      org_name <- auth[["name"]] %||% auth[["affiliation"]] %||% ""
+      return(if (nzchar(org_name)) org_name else NULL)
+    }
     last <- auth[["last"]] %||% ""
     first <- auth[["first"]] %||% ""
     if (!nzchar(last) && !nzchar(first)) return(NULL)
@@ -72,21 +77,38 @@ generate_readme <- function(title, description, authors, resource_type, license,
   authors_text <- paste(
     sapply(authors, function(auth) {
       # Safely extract all fields
+      auth_type <- auth[["type"]] %||% "personal"
       auth_first <- auth[["first"]] %||% ""
       auth_last <- auth[["last"]] %||% ""
       auth_aff <- auth[["affiliation"]] %||% ""
       auth_orcid <- auth[["orcid"]] %||% ""
+
+      # Role suffix shared by both creator types.
+      role_suffix <- function(s) {
+        if (!is.null(auth[["role"]]) && nzchar(auth[["role"]])) {
+          # Convert camelCase role to readable format
+          role_readable <- gsub("([a-z])([A-Z])", "\\1 \\2", auth[["role"]])
+          sprintf("%s - Role: %s", s, role_readable)
+        } else s
+      }
+
+      if (identical(auth_type, "organizational")) {
+        auth_name <- auth[["name"]] %||% auth_aff
+        if (!nzchar(auth_name)) return(NULL)
+        # For organizations the identifier field carries a ROR.
+        author_str <- role_suffix(auth_name)
+        if (nzchar(auth_orcid)) {
+          author_str <- sprintf("%s - ROR: %s", author_str, auth_orcid)
+        }
+        return(author_str)
+      }
 
       if (nzchar(auth_first) && nzchar(auth_last)) {
         author_str <- sprintf("%s %s", auth_first, auth_last)
         if (nzchar(auth_aff)) {
           author_str <- sprintf("%s (%s)", author_str, auth_aff)
         }
-        if (!is.null(auth[["role"]]) && nzchar(auth[["role"]])) {
-          # Convert camelCase role to readable format
-          role_readable <- gsub("([a-z])([A-Z])", "\\1 \\2", auth[["role"]])
-          author_str <- sprintf("%s - Role: %s", author_str, role_readable)
-        }
+        author_str <- role_suffix(author_str)
         if (nzchar(auth_orcid)) {
           author_str <- sprintf("%s - ORCID: %s", author_str, auth_orcid)
         }

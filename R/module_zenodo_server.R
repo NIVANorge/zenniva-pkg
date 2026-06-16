@@ -164,13 +164,62 @@ zenodoServer <- function(id,
     # fresh submit) before a record has deliberately been loaded.
     record_loaded <- reactiveVal(FALSE)
 
+    # DOI of the record currently in focus, shown in the "Update Existing Record"
+    # box. Holds list(doi, url, is_new): set to the loaded record's DOI by "Load
+    # from Zenodo", and replaced with the freshly minted DOI when the metadata is
+    # reused to create a new record. NULL when no record is in focus.
+    current_doi <- reactiveVal(NULL)
+
+    # Build the {doi, url} pair for a Zenodo record id. Zenodo mints
+    # 10.5281/zenodo.<id> (sandbox: 10.5072); pass `doi` to use a known value
+    # instead. doi.org does not resolve sandbox DOIs, so link to the record there.
+    doi_info_for_id <- function(record_id, is_sandbox, doi = NULL) {
+      doi <- doi %||% paste0(if (isTRUE(is_sandbox)) "10.5072" else "10.5281",
+                             "/zenodo.", record_id)
+      url <- if (isTRUE(is_sandbox)) {
+        paste0("https://sandbox.zenodo.org/records/", record_id)
+      } else {
+        paste0("https://doi.org/", doi)
+      }
+      list(doi = doi, url = url)
+    }
+
+    output$recordDoiInfo <- renderUI({
+      info <- current_doi()
+      if (is.null(info) || !nzchar(info$doi %||% "")) return(NULL)
+      tags$div(
+        style = paste(
+          "margin: 4px 0 12px; padding: 8px 10px; border-radius: 4px;",
+          "background-color: #e7f1ff; border: 1px solid #b6d4fe; font-size: 0.9em;"
+        ),
+        icon("fingerprint", style = "color: #0d6efd;"),
+        tags$strong(if (isTRUE(info$is_new)) " New record DOI: " else " DOI: "),
+        tags$a(href = info$url, target = "_blank", info$doi),
+        if (isTRUE(info$is_new)) {
+          tags$div(
+            style = "color: #6c757d; margin-top: 4px;",
+            tags$small("A new record was created from this metadata — this is its new DOI.")
+          )
+        }
+      )
+    })
+
     # ─────────────────────────────────────────────
     # AUTHORS
     # ─────────────────────────────────────────────
 
+    # When a row is switched to "Organization", NIVA is pre-filled as the
+    # default (name + ROR), matching how the institute publishes to Zenodo.
+    niva_org_default_name <- "Norwegian Institute for Water Research"
+    niva_org_default_ror  <- "03hrf8236"
+
     create_author_row <- function(i, n,
+                                   type = "personal",
                                    first = "", last = "", affiliation = "",
-                                   orcid = "", role = "") {
+                                   orcid = "", role = "",
+                                   org_name = niva_org_default_name,
+                                   ror = niva_org_default_ror) {
+      type_in <- ns(paste0("zenAuthorType_", i))
       div(
         id = ns(paste0("authorRow_", i)),
         style = paste0(
@@ -195,24 +244,54 @@ zenodoServer <- function(id,
           style = "color: #6c757d; font-weight: 600; display: block; margin-bottom: 8px;",
           if (i == 1) "Primary Author" else paste("Author", i)
         ),
+        # Person vs Organization toggle (mirrors Zenodo's creator form).
+        radioButtons(
+          type_in,
+          NULL,
+          choices = c("Person" = "personal", "Organization" = "organizational"),
+          selected = type,
+          inline = TRUE
+        ),
+        # ----- Person fields -----
+        conditionalPanel(
+          condition = sprintf("input['%s'] == 'personal'", type_in),
+          div(
+            style = "display: grid; grid-template-columns: 1fr 1fr; gap: 10px;",
+            textInput(ns(paste0("zenFirstName_", i)), "First name*", value = first, placeholder = "e.g., Jane"),
+            textInput(ns(paste0("zenLastName_",  i)), "Last name*",  value = last,  placeholder = "e.g., Smith")
+          ),
+          textInput(
+            ns(paste0("zenAffiliation_", i)),
+            "Affiliation/Institution*",
+            value = affiliation,
+            placeholder = "e.g., Norwegian Institute for Water Research"
+          ),
+          tags$div(
+            style = "margin-top: -10px; margin-bottom: 10px; min-height: 20px;",
+            uiOutput(ns(paste0("zenAffiliationStatus_", i)))
+          )
+        ),
+        # ----- Organization fields (NIVA pre-filled by default) -----
+        conditionalPanel(
+          condition = sprintf("input['%s'] == 'organizational'", type_in),
+          textInput(
+            ns(paste0("zenOrgName_", i)),
+            "Name*",
+            value = org_name,
+            placeholder = "e.g., Norwegian Institute for Water Research"
+          )
+        ),
+        # ----- Identifier + Role (Identifier differs by type) -----
         div(
           style = "display: grid; grid-template-columns: 1fr 1fr; gap: 10px;",
-          textInput(ns(paste0("zenFirstName_", i)), "First name*", value = first, placeholder = "e.g., Jane"),
-          textInput(ns(paste0("zenLastName_",  i)), "Last name*",  value = last,  placeholder = "e.g., Smith")
-        ),
-        textInput(
-          ns(paste0("zenAffiliation_", i)),
-          "Affiliation/Institution*",
-          value = affiliation,
-          placeholder = "e.g., Norwegian Institute for Water Research"
-        ),
-        tags$div(
-          style = "margin-top: -10px; margin-bottom: 10px; min-height: 20px;",
-          uiOutput(ns(paste0("zenAffiliationStatus_", i)))
-        ),
-        div(
-          style = "display: grid; grid-template-columns: 1fr 1fr; gap: 10px;",
-          textInput(ns(paste0("zenAuthorOrcid_", i)), "ORCID iD", value = orcid, placeholder = "e.g., 0000-0002-1825-0097"),
+          conditionalPanel(
+            condition = sprintf("input['%s'] == 'personal'", type_in),
+            textInput(ns(paste0("zenAuthorOrcid_", i)), "Identifier", value = orcid, placeholder = "ORCID, e.g., 0000-0002-1825-0097")
+          ),
+          conditionalPanel(
+            condition = sprintf("input['%s'] == 'organizational'", type_in),
+            textInput(ns(paste0("zenOrgRor_", i)), "Identifier", value = ror, placeholder = "ROR, e.g., 03hrf8236")
+          ),
           selectInput(
             ns(paste0("zenAuthorRole_", i)),
             "Role",
@@ -237,11 +316,14 @@ zenodoServer <- function(id,
             selected = role
           )
         ),
-        tags$small(
-          style = "color: #6c757d; display: block; margin-top: -10px; margin-bottom: 5px;",
-          icon("question-circle"),
-          " Don't have an ORCID? ",
-          tags$a(href = "https://orcid.org/register", target = "_blank", "Register here")
+        conditionalPanel(
+          condition = sprintf("input['%s'] == 'personal'", type_in),
+          tags$small(
+            style = "color: #6c757d; display: block; margin-top: -10px; margin-bottom: 5px;",
+            icon("question-circle"),
+            " Don't have an ORCID? ",
+            tags$a(href = "https://orcid.org/register", target = "_blank", "Register here")
+          )
         )
       )
     }
@@ -279,24 +361,44 @@ zenodoServer <- function(id,
       # Only include authors that have data (haven't been removed)
       authors_list <- lapply(seq_len(n), function(i) {
         # Check if this author row still exists (hasn't been removed)
+        typ <- input[[paste0("zenAuthorType_",  i)]]
         fn  <- input[[paste0("zenFirstName_",   i)]]
         ln  <- input[[paste0("zenLastName_",    i)]]
         aff <- input[[paste0("zenAffiliation_", i)]]
         orc <- input[[paste0("zenAuthorOrcid_", i)]]
-        rol <- input[[paste0("zenAuthorRole_", i)]]
+        rol <- input[[paste0("zenAuthorRole_",  i)]]
+        onm <- input[[paste0("zenOrgName_",     i)]]
+        ror <- input[[paste0("zenOrgRor_",      i)]]
 
-        # If all fields are NULL, this author was removed
-        if (is.null(fn) && is.null(ln) && is.null(aff) && is.null(orc)) {
+        # If all fields are NULL, this author row was removed
+        if (is.null(typ) && is.null(fn) && is.null(ln) && is.null(aff) &&
+            is.null(orc) && is.null(onm) && is.null(ror)) {
           return(NULL)
         }
 
-        list(
-          first       = fn %||% "",
-          last        = ln %||% "",
-          affiliation = aff %||% "",
-          orcid       = orc %||% "",
-          role        = rol %||% ""
-        )
+        # The identifier field holds an ORCID for a person and a ROR for an
+        # organization; both are carried in `orcid` downstream.
+        if (identical(typ %||% "personal", "organizational")) {
+          list(
+            type        = "organizational",
+            first       = "",
+            last        = "",
+            name        = onm %||% "",
+            affiliation = "",
+            orcid       = ror %||% "",
+            role        = rol %||% ""
+          )
+        } else {
+          list(
+            type        = "personal",
+            first       = fn %||% "",
+            last        = ln %||% "",
+            name        = "",
+            affiliation = aff %||% "",
+            orcid       = orc %||% "",
+            role        = rol %||% ""
+          )
+        }
       })
 
       # Remove NULL entries (removed authors)
@@ -502,6 +604,10 @@ zenodoServer <- function(id,
         "/records/", record_id
       )
 
+      # Surface the newly minted DOI in the form. If the metadata was reused from
+      # a loaded record, this replaces the loaded record's DOI with the new one.
+      current_doi(c(doi_info_for_id(record_id, is_sandbox), list(is_new = TRUE)))
+
       # Note shown when a community submission did not go through: the dataset
       # itself is published regardless, so the message must not read as a total
       # failure (which previously confused users into thinking it stayed a draft).
@@ -621,15 +727,18 @@ zenodoServer <- function(id,
         stop("No creators defined")
       }
 
-      # Check if at least one author has both first and last name
+      # At least one complete author: a person needs first + last name, an
+      # organization needs a name.
       valid_authors <- sapply(authors, function(auth) {
-        auth_first <- auth[["first"]] %||% ""
-        auth_last <- auth[["last"]] %||% ""
-        nzchar(auth_first) && nzchar(auth_last)
+        if (identical(auth[["type"]] %||% "personal", "organizational")) {
+          nzchar(auth[["name"]] %||% "")
+        } else {
+          nzchar(auth[["first"]] %||% "") && nzchar(auth[["last"]] %||% "")
+        }
       })
 
       if (!any(valid_authors)) {
-        showNotification("Please provide at least one complete author (first and last name)", type = "error", duration = 5)
+        showNotification("Please provide at least one complete author (a person's first and last name, or an organization name)", type = "error", duration = 5)
         stop("No valid creators defined")
       }
 
@@ -810,32 +919,14 @@ zenodoServer <- function(id,
       }
     })
 
-    # Copy README to clipboard
-    observeEvent(input$copyReadme, {
-      # Show modal with copy instructions (clipboard API requires user interaction)
-      showModal(modalDialog(
-        title = "Copy README",
-        tags$div(
-          tags$p("README content:"),
-          tags$textarea(
-            id = ns("readmeText"),
-            style = "width: 100%; height: 300px; font-family: monospace; font-size: 0.9em;",
-            readonly = "readonly",
-            readme_reactive()
-          ),
-          tags$script(HTML(sprintf("
-            var textarea = document.getElementById('%s');
-            textarea.select();
-            document.execCommand('copy');
-          ", ns("readmeText"))))
-        ),
-        footer = tagList(
-          tags$small("The README has been selected. Press Ctrl+C (or Cmd+C on Mac) to copy."),
-          modalButton("Close")
-        ),
-        easyClose = TRUE
-      ))
-    })
+    # Download the generated README as a Markdown file (the same content shown in
+    # the preview and uploaded alongside the dataset).
+    output$downloadReadme <- downloadHandler(
+      filename = function() "README.md",
+      content = function(file) {
+        writeLines(readme_reactive(), file)
+      }
+    )
 
     # ─────────────────────────────────────────────
     # Export/Import and Load from Zenodo handlers
@@ -875,6 +966,9 @@ zenodoServer <- function(id,
     # Apply a parsed form-export (the JSON written by "Export to JSON") to every
     # form field. Used by the "Import from JSON" widget at the top of the form.
     apply_form_import <- function(json_data, source_name = NULL) {
+      # Imported metadata describes a new dataset, so any previously shown DOI
+      # (from a loaded record) no longer applies.
+      current_doi(NULL)
       if (!is.null(json_data$title))        updateTextInput(session, "zenTitle", value = json_data$title)
       if (!is.null(json_data$description))  updateTextAreaInput(session, "zenDescription", value = json_data$description)
       if (!is.null(json_data$contactName))  updateTextInput(session, "contactName", value = json_data$contactName)
@@ -910,10 +1004,14 @@ zenodoServer <- function(id,
         author_count(1)
 
         a1 <- json_data$authors[[1]]
+        a1_org <- identical(a1$type %||% "personal", "organizational")
+        updateRadioButtons(session, "zenAuthorType_1", selected = a1$type %||% "personal")
         updateTextInput(session,   "zenFirstName_1",   value = a1$first       %||% "")
         updateTextInput(session,   "zenLastName_1",    value = a1$last        %||% "")
         updateTextInput(session,   "zenAffiliation_1", value = a1$affiliation %||% "")
-        updateTextInput(session,   "zenAuthorOrcid_1", value = a1$orcid       %||% "")
+        updateTextInput(session,   "zenAuthorOrcid_1", value = if (a1_org) "" else a1$orcid %||% "")
+        updateTextInput(session,   "zenOrgName_1",     value = if (a1_org) a1$name %||% "" else niva_org_default_name)
+        updateTextInput(session,   "zenOrgRor_1",      value = if (a1_org) a1$orcid %||% "" else niva_org_default_ror)
         updateSelectInput(session, "zenAuthorRole_1",  selected = a1$role     %||% "")
 
         # Authors 2+ baked into the row at insertion time to avoid a timing race.
@@ -921,15 +1019,19 @@ zenodoServer <- function(id,
           for (i in 2:length(json_data$authors)) {
             author_count(i)
             a <- json_data$authors[[i]]
+            a_org <- identical(a$type %||% "personal", "organizational")
             insertUI(
               selector = paste0("#", ns("authorFieldsContainer")),
               where = "beforeEnd",
               ui = create_author_row(i, i,
+                type        = a$type        %||% "personal",
                 first       = a$first       %||% "",
                 last        = a$last        %||% "",
                 affiliation = a$affiliation %||% "",
-                orcid       = a$orcid       %||% "",
-                role        = a$role        %||% ""
+                orcid       = if (a_org) "" else a$orcid %||% "",
+                role        = a$role        %||% "",
+                org_name    = if (a_org) a$name %||% "" else niva_org_default_name,
+                ror         = if (a_org) a$orcid %||% "" else niva_org_default_ror
               )
             )
             local({
@@ -1047,7 +1149,21 @@ zenodoServer <- function(id,
           # may have converted arrays-of-objects into data frames, turning scalar
           # fields into length-N vectors when there are N creators.
           parse_creator <- function(creator) {
-            first <- ""; last <- ""; aff <- ""; orcid <- ""; role <- ""
+            type <- "personal"
+            first <- ""; last <- ""; name <- ""; aff <- ""; orcid <- ""; role <- ""
+
+            # Pull the first identifier matching `scheme` from either a data frame
+            # (jsonlite simplified) or a list of {scheme, identifier} objects.
+            id_by_scheme <- function(ids, scheme) {
+              if (is.data.frame(ids) && nrow(ids) > 0) {
+                rows <- ids[ids$scheme == scheme, , drop = FALSE]
+                if (nrow(rows) > 0) return(as.character(rows$identifier[[1]]))
+              } else if (is.list(ids) && length(ids) > 0) {
+                hit <- Filter(function(x) identical(x$scheme, scheme), ids)
+                if (length(hit) > 0) return(hit[[1]]$identifier %||% "")
+              }
+              ""
+            }
 
             person <- creator$person_or_org
             # When creators came in as a data frame, person_or_org is a single-row df
@@ -1055,25 +1171,28 @@ zenodoServer <- function(id,
 
             if (!is.null(person)) {
               # InvenioRDM (v11) format
-              if (!is.null(person$given_name)  && length(person$given_name)  > 0)
-                first <- as.character(person$given_name[[1]])
-              if (!is.null(person$family_name) && length(person$family_name) > 0)
-                last  <- as.character(person$family_name[[1]])
+              ptype <- if (!is.null(person$type) && length(person$type) > 0)
+                as.character(person$type[[1]]) else "personal"
 
-              ids <- person$identifiers
-              if (is.data.frame(ids) && nrow(ids) > 0) {
-                orcid_rows <- ids[ids$scheme == "orcid", , drop = FALSE]
-                if (nrow(orcid_rows) > 0) orcid <- as.character(orcid_rows$identifier[[1]])
-              } else if (is.list(ids) && length(ids) > 0) {
-                orcid_ids <- Filter(function(x) identical(x$scheme, "orcid"), ids)
-                if (length(orcid_ids) > 0) orcid <- orcid_ids[[1]]$identifier %||% ""
-              }
+              if (identical(ptype, "organizational")) {
+                type <- "organizational"
+                if (!is.null(person$name) && length(person$name) > 0)
+                  name <- as.character(person$name[[1]])
+                # Identifier field carries the ROR for organizations.
+                orcid <- id_by_scheme(person$identifiers, "ror")
+              } else {
+                if (!is.null(person$given_name)  && length(person$given_name)  > 0)
+                  first <- as.character(person$given_name[[1]])
+                if (!is.null(person$family_name) && length(person$family_name) > 0)
+                  last  <- as.character(person$family_name[[1]])
+                orcid <- id_by_scheme(person$identifiers, "orcid")
 
-              affs <- creator$affiliations
-              if (is.data.frame(affs) && nrow(affs) > 0) {
-                aff <- as.character(affs$name[[1]])
-              } else if (is.list(affs) && length(affs) > 0) {
-                aff <- affs[[1]]$name %||% ""
+                affs <- creator$affiliations
+                if (is.data.frame(affs) && nrow(affs) > 0) {
+                  aff <- as.character(affs$name[[1]])
+                } else if (is.list(affs) && length(affs) > 0) {
+                  aff <- affs[[1]]$name %||% ""
+                }
               }
 
               # InvenioRDM role is {id: "contactperson", title: {en: "..."}}, not a plain string
@@ -1102,8 +1221,8 @@ zenodoServer <- function(id,
             }
             # Zenodo returns the role id lower-cased; map it back to the form's
             # CamelCase <select> value so the dropdown can actually select it.
-            list(first = first, last = last, affiliation = aff, orcid = orcid,
-                 role = normalize_role(role))
+            list(type = type, first = first, last = last, name = name,
+                 affiliation = aff, orcid = orcid, role = normalize_role(role))
           }
 
           # jsonlite converts JSON arrays-of-objects into data frames, so with 2+
@@ -1131,12 +1250,18 @@ zenodoServer <- function(id,
           }
           author_count(1)
 
-          # Populate author 1 via updateTextInput (row already exists in DOM)
+          # Populate author 1 via updateTextInput (row already exists in DOM).
+          # The identifier field carries an ORCID for a person and a ROR for an
+          # organization, so it is routed to the matching input.
           a1 <- parsed[[1]]
+          a1_org <- identical(a1$type, "organizational")
+          updateRadioButtons(session, "zenAuthorType_1", selected = a1$type)
           updateTextInput(session, "zenFirstName_1",   value = a1$first)
           updateTextInput(session, "zenLastName_1",    value = a1$last)
           updateTextInput(session, "zenAffiliation_1", value = a1$affiliation)
-          updateTextInput(session, "zenAuthorOrcid_1", value = a1$orcid)
+          updateTextInput(session, "zenAuthorOrcid_1", value = if (a1_org) "" else a1$orcid)
+          updateTextInput(session, "zenOrgName_1",     value = if (a1_org) a1$name else niva_org_default_name)
+          updateTextInput(session, "zenOrgRor_1",      value = if (a1_org) a1$orcid else niva_org_default_ror)
           updateSelectInput(session, "zenAuthorRole_1", selected = a1$role)
 
           # Authors 2+ are inserted with values baked in to avoid the timing race
@@ -1145,20 +1270,33 @@ zenodoServer <- function(id,
             for (i in 2:length(parsed)) {
               author_count(i)
               a <- parsed[[i]]
+              a_org <- identical(a$type, "organizational")
               insertUI(
                 selector = paste0("#", ns("authorFieldsContainer")),
                 where = "beforeEnd",
                 ui = create_author_row(i, i,
+                  type        = a$type,
                   first       = a$first,
                   last        = a$last,
                   affiliation = a$affiliation,
-                  orcid       = a$orcid,
-                  role        = a$role
+                  orcid       = if (a_org) "" else a$orcid,
+                  role        = a$role,
+                  org_name    = if (a_org) a$name else niva_org_default_name,
+                  ror         = if (a_org) a$orcid else niva_org_default_ror
                 )
               )
             }
           }
         }
+
+        # Show the loaded record's DOI. Prefer the record's own DOI; fall back to
+        # the canonical Zenodo DOI built from the record id.
+        rec_doi <- tryCatch(rec$getDOI(), error = function(e) NULL)
+        current_doi(c(
+          doi_info_for_id(record_id, isTRUE(input$zenEnvironment),
+                          doi = if (!is.null(rec_doi) && nzchar(as.character(rec_doi))) as.character(rec_doi) else NULL),
+          list(is_new = FALSE)
+        ))
 
         removeNotification("load_notification")
         # A record is now loaded — reveal the "Update Record" action (hidden until
