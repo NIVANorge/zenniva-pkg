@@ -146,7 +146,8 @@ zenodoUI <- function(id,
             bslib::tooltip(
               icon("info-circle", style = "color: #6c757d; cursor: help;"),
               "Find the record ID in the URL: zenodo.org/records/[ID].",
-              " 'Load from Zenodo' populates the form with that record's data."
+              " 'Load from Zenodo' populates the form with that record's data.",
+              " You can also load your own unpublished drafts by their ID."
             )
           )
         ),
@@ -349,14 +350,33 @@ zenodoUI <- function(id,
           div(
             style = "display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 15px;",
             tags$small(style = "color: #6c757d; font-style: italic;", "* Required fields"),
-            shinyWidgets::actionBttn(
-              ns('submitZen'),
-              "Submit to Zenodo",
-              color = "primary",
-              style = "material-flat",
-              icon = icon("cloud-upload-alt"),
-              size = 'md'
+            div(
+              style = "display: flex; align-items: center; gap: 10px; flex-wrap: wrap;",
+              shinyWidgets::actionBttn(
+                ns('saveDraft'),
+                "Save as draft",
+                color = "default",
+                style = "material-flat",
+                icon = icon("save"),
+                size = 'md'
+              ),
+              shinyWidgets::actionBttn(
+                ns('submitZen'),
+                "Submit to Zenodo",
+                color = "primary",
+                style = "material-flat",
+                icon = icon("cloud-upload-alt"),
+                size = 'md'
+              )
             )
+          ),
+          tags$small(
+            style = "display: block; margin-top: 12px; color: #856404;",
+            icon("info-circle"),
+            " \"Save as draft\" stores an unpublished record on Zenodo and shows you its ID; ",
+            "reload it later with \"Load from Zenodo\" using that ID. ",
+            tags$strong("Unpublished drafts may be deleted by administrators after 3 months,"),
+            " so publish or remove them before then."
           )
         )
       ),

@@ -531,6 +531,11 @@ zenodoServer <- function(id,
                     " to try again with this same draft — no need to re-upload the file."),
             tags$li("Or review and publish it on Zenodo directly: ",
                     tags$a(href = draft_url, target = "_blank", draft_url))
+          ),
+          tags$p(
+            style = "margin-top: 12px; color: #856404;",
+            icon("exclamation-triangle"),
+            " Unpublished drafts may be deleted by administrators after 3 months."
           )
         ),
         footer = tagList(
@@ -539,6 +544,76 @@ zenodoServer <- function(id,
           modalButton("Close")
         ),
         easyClose = FALSE
+      ))
+    }
+
+    # Confirm an intentionally-saved draft: show its ID prominently (so it can be
+    # reloaded later by ID), offer to publish now, and warn drafts don't linger
+    # forever.
+    show_draft_saved_modal <- function(record_id, is_sandbox) {
+      pending_draft(list(id = record_id, sandbox = is_sandbox))
+      zen_base  <- if (is_sandbox) "https://sandbox.zenodo.org" else "https://zenodo.org"
+      draft_url <- paste0(zen_base, "/uploads/", record_id)
+      showModal(modalDialog(
+        title = "Draft saved",
+        tags$div(
+          tags$p(
+            icon("check-circle", style = "color: #198754;"),
+            " Your dataset was saved to Zenodo as an unpublished ",
+            tags$strong("draft"), ". Nothing is public yet."
+          ),
+          tags$p(
+            "Draft record ID: ", tags$strong(record_id), ". ",
+            "Reload it later with ", tags$strong("Load from Zenodo"), " using this ID."
+          ),
+          tags$p(
+            style = "color: #856404;",
+            icon("exclamation-triangle"),
+            " Unpublished drafts may be ", tags$strong("deleted by administrators after 3 months"),
+            ", so publish or remove this draft before then."
+          ),
+          tags$ul(
+            tags$li("Click ", tags$strong("Publish now"), " to publish this draft."),
+            tags$li("Or open it on Zenodo: ",
+                    tags$a(href = draft_url, target = "_blank", draft_url))
+          )
+        ),
+        footer = tagList(
+          actionButton(ns("publishDraftNow"), "Publish now",
+                       class = "btn-primary", icon = icon("upload")),
+          modalButton("Close")
+        ),
+        easyClose = FALSE
+      ))
+    }
+
+    # Shown after "Load from Zenodo" resolves an ID to an unpublished draft (via
+    # the deposit API). The form is populated for review only; publishing always
+    # goes through "Submit to Zenodo", so this modal just informs and links out.
+    show_draft_loaded_modal <- function(record_id, is_sandbox) {
+      zen_base  <- if (is_sandbox) "https://sandbox.zenodo.org" else "https://zenodo.org"
+      draft_url <- paste0(zen_base, "/uploads/", record_id)
+      showModal(modalDialog(
+        title = "Unpublished draft loaded",
+        tags$div(
+          tags$p(
+            icon("info-circle", style = "color: #0d6efd;"),
+            " Record ", tags$strong(record_id), " is an ", tags$strong("unpublished draft"),
+            ". Its metadata has been loaded into the form for review."
+          ),
+          tags$p(
+            "Edits made in the form here are ", tags$strong("not"), " saved back to the draft. ",
+            "To change its files or metadata and publish it, open the draft on Zenodo: ",
+            tags$a(href = draft_url, target = "_blank", draft_url)
+          ),
+          tags$p(
+            style = "color: #856404;",
+            icon("exclamation-triangle"),
+            " Unpublished drafts may be deleted by administrators after 3 months."
+          )
+        ),
+        footer = modalButton("Close"),
+        easyClose = TRUE
       ))
     }
 
@@ -688,7 +763,7 @@ zenodoServer <- function(id,
     # Upload
     # ─────────────────────────────────────────────
 
-    performUpload <- function() {
+    performUpload <- function(publish = TRUE) {
 
       # In a test deployment, a production upload can't work (placeholder token);
       # show the notice and stop before touching Zenodo.
@@ -717,12 +792,14 @@ zenodoServer <- function(id,
         stop("Missing title")
       }
 
-      if (!nzchar(input$zenDescription)) {
+      # Beyond the title, the remaining checks only apply when publishing — a
+      # "Save as draft" is allowed to be incomplete, that's the whole point.
+      if (publish && !nzchar(input$zenDescription)) {
         showNotification("Please provide a dataset description", type = "error", duration = 5)
         stop("Missing description")
       }
 
-      if (length(authors) == 0) {
+      if (publish && length(authors) == 0) {
         showNotification("Please add at least one author", type = "error", duration = 5)
         stop("No creators defined")
       }
@@ -737,18 +814,18 @@ zenodoServer <- function(id,
         }
       })
 
-      if (!any(valid_authors)) {
+      if (publish && !any(valid_authors)) {
         showNotification("Please provide at least one complete author (a person's first and last name, or an organization name)", type = "error", duration = 5)
         stop("No valid creators defined")
       }
 
-      if (!nzchar(input$contactEmail)) {
+      if (publish && !nzchar(input$contactEmail)) {
         showNotification("Please provide a contact email", type = "error", duration = 5)
         stop("Missing contact email")
       }
 
       # Validate file upload in upload mode
-      if (input$inputMode == "upload" && is.null(input$zenUpload)) {
+      if (publish && input$inputMode == "upload" && is.null(input$zenUpload)) {
         showNotification("Please select a file to upload, or switch to 'Metadata only' mode", type = "warning", duration = 5)
         stop("No file selected in upload mode")
       }
@@ -868,6 +945,14 @@ zenodoServer <- function(id,
       })
 
       # ── Publish ────────────────
+      # "Save as draft" stops here: the deposit above already created an
+      # unpublished draft on Zenodo, so surface its ID and skip publishing.
+      if (!publish) {
+        removeNotification("upload_notification")
+        show_draft_saved_modal(myrec$id, isTRUE(input$zenEnvironment))
+        return()
+      }
+
       # If publishing fails the record stays an unpublished draft: tell the user
       # plainly (nothing is public) and let them finish later via "Publish now",
       # rather than leaving them guessing about the record's state.
@@ -1086,8 +1171,15 @@ zenodoServer <- function(id,
       )
 
       tryCatch({
-        # Fetch record from Zenodo
-        rec <- zenodo$getRecordById(record_id)
+        # Fetch the record. getRecordById sees only PUBLISHED records (the public
+        # records API); an unpublished draft lives on the deposit API, so fall
+        # back to getDepositionById by the same ID when the record lookup is empty.
+        loaded_draft <- FALSE
+        rec <- tryCatch(zenodo$getRecordById(record_id), error = function(e) NULL)
+        if (is.null(rec) || is.null(rec$metadata)) {
+          rec <- tryCatch(zenodo$getDepositionById(record_id), error = function(e) NULL)
+          loaded_draft <- !is.null(rec) && !is.null(rec$metadata)
+        }
 
         if (is.null(rec) || is.null(rec$metadata)) {
           stop("Could not retrieve record or record has no metadata")
@@ -1303,11 +1395,15 @@ zenodoServer <- function(id,
         # now so updates can't be triggered, or confused with a fresh submit,
         # before a record has deliberately been loaded).
         record_loaded(TRUE)
-        showNotification(
-          "✓ Record data loaded successfully from Zenodo",
-          type = "message",
-          duration = 5
-        )
+        if (loaded_draft) {
+          show_draft_loaded_modal(record_id, isTRUE(input$zenEnvironment))
+        } else {
+          showNotification(
+            "✓ Record data loaded successfully from Zenodo",
+            type = "message",
+            duration = 5
+          )
+        }
       }, error = function(e) {
         removeNotification("load_notification")
         showNotification(
@@ -1324,12 +1420,13 @@ zenodoServer <- function(id,
 
     # Run the upload, surfacing any error as a toast. Shared by the direct path
     # and the "create a new record" confirmation below.
-    run_submit <- function() {
+    run_submit <- function(publish = TRUE) {
       tryCatch({
-        performUpload()
+        performUpload(publish = publish)
       }, error = function(e) {
         showNotification(
-          paste("Upload failed:", friendly_zenodo_error(e$message)),
+          paste(if (publish) "Upload failed:" else "Saving draft failed:",
+                friendly_zenodo_error(e$message)),
           type = "error",
           duration = 10
         )
@@ -1376,6 +1473,12 @@ zenodoServer <- function(id,
     observeEvent(input$confirmNewSubmit, {
       removeModal()
       run_submit()
+    })
+
+    # "Save as draft": run the same pipeline but stop before publishing, leaving
+    # an unpublished draft on Zenodo the user can reload later by its ID.
+    observeEvent(input$saveDraft, {
+      run_submit(publish = FALSE)
     })
 
     # Finish publishing a draft that an earlier upload left unpublished (e.g. a
