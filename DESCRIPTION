@@ -27,7 +27,6 @@ Imports:
     jsonlite,
     markdown,
     blastula,
-    callr,
     utils
 Remotes:
     eblondel/zen4R,

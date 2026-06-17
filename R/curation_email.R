@@ -6,9 +6,9 @@
 #' token, would let anyone modify anyone's record).
 #'
 #' Mail is sent via Office 365 SMTP using \pkg{blastula}, reading credentials
-#' from the `SMTP_FROM` / `SMTP_PASS` environment variables (same setup as the
-#' NORCCA app). The actual `smtp_send()` runs in a \pkg{callr} child process so
-#' a C-level mail failure cannot take down the Shiny session.
+#' from the `SMTP_FROM` / `SMTP_PASS` environment variables. The `smtp_send()`
+#' call is wrapped in `tryCatch` so a send failure surfaces as an R error
+#' rather than taking down the Shiny session.
 #'
 #' @param recipient Curator email address to send to.
 #' @param attachments Character vector of file paths to attach (the form-export
@@ -46,36 +46,28 @@ send_curation_email <- function(recipient, attachments, record_id = "",
     "*Sent automatically by the zenniva app.*"
   )
 
-  # Run smtp_send in a child process so a C-level crash cannot kill the Shiny
-  # session (mirrors the NORCCA app's approach).
-  callr::r(
-    func = function(smtp_from, recipient, smtp_pass, subject, body, attachments) {
-      Sys.setenv(SMTP_PASS = smtp_pass)
-      email <- blastula::compose_email(body = blastula::md(body))
-      for (f in attachments) {
-        email <- blastula::add_attachment(email, file = f)
-      }
-      blastula::smtp_send(
-        email       = email,
-        from        = smtp_from,
-        to          = recipient,
-        subject     = subject,
-        credentials = blastula::creds_envvar(
-          user        = smtp_from,
-          pass_envvar = "SMTP_PASS",
-          host        = "smtp.office365.com",
-          port        = 587
-        )
+  # Wrap smtp_send in tryCatch so a send failure surfaces as an R error
+  # instead of taking down the Shiny session.
+  email <- blastula::compose_email(body = blastula::md(body))
+  for (f in attachments) {
+    email <- blastula::add_attachment(email, file = f)
+  }
+  tryCatch(
+    blastula::smtp_send(
+      email       = email,
+      from        = smtp_from,
+      to          = recipient,
+      subject     = subject,
+      credentials = blastula::creds_envvar(
+        user        = smtp_from,
+        pass_envvar = "SMTP_PASS",
+        host        = "smtp.office365.com",
+        port        = 587
       )
-    },
-    args = list(
-      smtp_from    = smtp_from,
-      recipient    = recipient,
-      smtp_pass    = Sys.getenv("SMTP_PASS"),
-      subject      = subject,
-      body         = body,
-      attachments  = attachments
-    )
+    ),
+    error = function(e) {
+      stop(sprintf("Failed to send curation email: %s", conditionMessage(e)))
+    }
   )
   invisible(TRUE)
 }
